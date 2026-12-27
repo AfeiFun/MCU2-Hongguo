@@ -1,0 +1,17 @@
+.DS_Store
+
+# Local build output and dependencies
+/build/
+/build-*/
+/dist/
+/protocol/node_modules/
+/protocol/dist/
+
+# Car-side / local runtime state
+/state/
+*.log
+*.tmp
+*.swp
+*~
+.vscode/
+.idea/

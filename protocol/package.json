@@ -1,0 +1,15 @@
+{
+  "name": "tsla-hongguo-protocol",
+  "version": "0.1.0",
+  "private": true,
+  "description": "QuickJS protocol bundle builder for Tesla MCU2 native Hongguo Drama client",
+  "scripts": {
+    "build": "node build.cjs"
+  },
+  "dependencies": {
+    "buffer": "^6.0.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

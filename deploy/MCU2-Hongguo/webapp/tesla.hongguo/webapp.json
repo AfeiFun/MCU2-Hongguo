@@ -1,0 +1,29 @@
+{
+    "tesla.hongguo":
+    {
+        "title": "Hongguo",
+        "url": "about:blank",
+        "allowedUrls": [
+            "^about:blank$"
+        ],
+        "platforms": [ "ice", "infoz" ],
+        "regions": [ "CN" ],
+        "useBrowserDeepLink": false,
+        "showLoading": false,
+        "iconImage": "./icon_hongguo.png",
+        "buttonImage": "./icon_hongguo.png",
+        "showInLauncher": true,
+        "allowInDrive": false,
+        "allowedWithBaseConnectivity": true,
+        "audioChannelName": "hongguo",
+        "canMaximizeAppWindow": true,
+        "showAppWindowTopBar": false,
+        "appWindowDefaultOpensToMaximized": true,
+        "verticalOffsetForTopAppWindowBar": 0,
+        "zoom": {
+            "default": 0.0
+        },
+        "appSignalsLoadingFinished": false,
+        "loadingTransitionMsBeforeShow": 0
+    }
+}
