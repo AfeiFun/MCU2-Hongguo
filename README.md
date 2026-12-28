@@ -120,6 +120,11 @@ tests/                  协议、MP4 解密与视频/音频解码验证程序
 
 本项目整体以 **GPL-3.0** 发布，见 [LICENSE](LICENSE)。协议模块衍生自 [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama)，第三方组件和许可证说明见 [NOTICE.md](NOTICE.md)。
 
+## 相关项目
+
+- [AfeiFun/TslaRoot](https://github.com/AfeiFun/TslaRoot)：Tesla Intel MCU2 的 U 盘 Root、RootSSH、Tailscale 远程入口与 OTA 拦截工具集。
+- [AfeiFun/MCU2-CarPlay](https://github.com/AfeiFun/MCU2-CarPlay)：Tesla Intel MCU2 原生 CarPlay 与有线屏幕镜像。
+
 ## English summary
 
-Native Hongguo Drama client for Tesla Intel MCU2 head units. It runs without Chromium or Node.js, using EGL 1.5 compositing, FFmpeg VAAPI hardware decoding (H.264/HEVC), ALSA audio, and an embedded QuickJS runtime for the protocol bundle. A prebuilt package is available under `deploy/MCU2-Hongguo/`. Root access is required; this is an unofficial experimental project released under GPL-3.0.
+Native Hongguo Drama client for Tesla Intel MCU2 head units. It runs without Chromium or Node.js, using EGL 1.5 compositing, FFmpeg VAAPI hardware decoding (H.264/HEVC), ALSA audio, and an embedded QuickJS runtime for the protocol bundle. A prebuilt package is available under `deploy/MCU2-Hongguo/`. Root access is required; this is an unofficial experimental project released under GPL-3.0. For USB root, RootSSH, Tailscale, and OTA tooling, see [AfeiFun/TslaRoot](https://github.com/AfeiFun/TslaRoot); for native CarPlay and wired mirroring, see [AfeiFun/MCU2-CarPlay](https://github.com/AfeiFun/MCU2-CarPlay).
