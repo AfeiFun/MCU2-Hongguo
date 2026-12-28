@@ -31,7 +31,7 @@
 - **音频与车控**：ALSA `media1` 直出，自动管理 `AudiodService chromium1 cabin` 路由与 `media1bridge` 上下线；支持方向盘滚轮暂停/切集、D-Bus 全屏切换。
 - **内嵌协议层**：协议模块由 [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 的上游原生模块打包成 `protocol.js`，由 QuickJS-NG 在 `hongguod` 内执行。
 - **红果账号（可选）**：车屏显示二维码，使用手机红果短剧 App 扫码登录；登录态只保存在车机 `/home/thirdparty/hongguo/state/account_session.json`（权限 `0600`）。登录后可在「收藏」「历史」页查看红果云端数据。
-- **车载界面**：Dear ImGui + FreeType 中文字体、收藏/历史、倍速、拖动进度、自动连播、局域网手机扫码搜剧（端口 `18788`）。
+- **车载界面**：Dear ImGui + FreeType 字体、内置简体中文 / English（顶栏一键切换并持久化）、收藏/历史、倍速、拖动进度、自动连播、局域网手机扫码搜剧（端口 `18788`）。
 - **ABI 约束**：强制 `-march=x86-64 -mtune=generic`，构建脚本会用 `objdump` 校验 `hongguod` 无 AVX/AVX2 指令，适配 Intel Atom MCU2。
 
 ## 快速安装（使用预编译包）
@@ -127,4 +127,4 @@ tests/                  协议、MP4 解密与视频/音频解码验证程序
 
 ## English summary
 
-Native Hongguo Drama client for Tesla Intel MCU2 head units. It runs without Chromium or Node.js, using EGL 1.5 compositing, FFmpeg VAAPI hardware decoding (H.264/HEVC), ALSA audio, and an embedded QuickJS runtime for the protocol bundle. A prebuilt package is available under `deploy/MCU2-Hongguo/`. Root access is required; this is an unofficial experimental project released under GPL-3.0. For USB root, RootSSH, Tailscale, and OTA tooling, see [AfeiFun/TslaRoot](https://github.com/AfeiFun/TslaRoot); for native CarPlay and wired mirroring, see [AfeiFun/MCU2-CarPlay](https://github.com/AfeiFun/MCU2-CarPlay).
+Native Hongguo Drama client for Tesla Intel MCU2 head units. It runs without Chromium or Node.js, using EGL 1.5 compositing, FFmpeg VAAPI hardware decoding (H.264/HEVC), ALSA audio, and an embedded QuickJS runtime for the protocol bundle. The built-in UI supports Simplified Chinese and English, switchable from the top bar and saved across restarts. A prebuilt package is available under `deploy/MCU2-Hongguo/`. Root access is required; this is an unofficial experimental project released under GPL-3.0. For USB root, RootSSH, Tailscale, and OTA tooling, see [AfeiFun/TslaRoot](https://github.com/AfeiFun/TslaRoot); for native CarPlay and wired mirroring, see [AfeiFun/MCU2-CarPlay](https://github.com/AfeiFun/MCU2-CarPlay).

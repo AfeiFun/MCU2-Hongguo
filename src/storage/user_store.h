@@ -30,6 +30,7 @@ struct UserSettings {
     float playback_speed = 1.0f;
     std::string quality = "auto";      // auto | 1080p | 720p | 540p
     std::string prefer_codec = "h264"; // h264 | hevc
+    std::string language = "zh";        // zh | en
 };
 
 class UserStore {

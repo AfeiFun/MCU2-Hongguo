@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <unistd.h>
 
@@ -31,16 +32,26 @@ void format_time(double sec, char* buf, size_t sz) {
     std::snprintf(buf, sz, "%02d:%02d", s / 60, s % 60);
 }
 
-const char* kHotKeywords[] = {
-    "重生", "逆袭", "甜宠", "古装", "战神", "末世",
-    "都市", "悬疑", "漫剧", "神医", "穿越", "萌宝"
+struct HotKeyword {
+    const char* query;
+    const char* zh;
+    const char* en;
+};
+const HotKeyword kHotKeywords[] = {
+    {"重生", "重生", "Rebirth"}, {"逆袭", "逆袭", "Comeback"}, {"甜宠", "甜宠", "Romance"},
+    {"古装", "古装", "Costume"}, {"战神", "战神", "War God"}, {"末世", "末世", "Apocalypse"},
+    {"都市", "都市", "Urban"}, {"悬疑", "悬疑", "Mystery"}, {"漫剧", "漫剧", "Animated"},
+    {"神医", "神医", "Healer"}, {"穿越", "穿越", "Time Travel"}, {"萌宝", "萌宝", "Cute Baby"}
 };
 
 } // namespace
 
 AppUi::AppUi(ProtocolHost& proto, PlayerEngine& player, UserStore& store,
              TeslaIntegration& tesla, QrSearchServer& qr_server)
-    : proto_(proto), player_(player), store_(store), tesla_(tesla), qr_server_(qr_server), covers_(48) {}
+    : proto_(proto), player_(player), store_(store), tesla_(tesla), qr_server_(qr_server), covers_(48) {
+    english_ = store_.settings().language == "en";
+    account_qr_status_ = tr("请用手机红果短剧 App 扫码登录", "Scan with the Hongguo Drama app to sign in");
+}
 
 AppUi::~AppUi() {
     covers_.stop();
@@ -149,11 +160,19 @@ void AppUi::on_window_hidden() {
     }
 }
 
+std::string AppUi::episode_label_text(const std::string& raw) const {
+    static const std::string kPrefix = "@watched:";
+    if (raw.rfind(kPrefix, 0) != 0) return raw;
+    const int ep = std::max(1, std::atoi(raw.c_str() + kPrefix.size()));
+    if (english_) return "Watched ep. " + std::to_string(ep);
+    return "看到第 " + std::to_string(ep) + " 集";
+}
+
 void AppUi::request_browse(const std::string& category, int page, bool append) {
     uint64_t seq = ++task_seq_;
     cur_category_ = category;
     loading_ = true;
-    status_msg_ = "正在加载短剧列表…";
+    status_msg_ = tr("正在加载短剧列表…", "Loading dramas…");
     if (!append) list_items_.clear();
 
     std::thread([this, seq, category, page, append]() {
@@ -172,7 +191,7 @@ void AppUi::request_search(const std::string& keyword, int page, bool append) {
     uint64_t seq = ++task_seq_;
     search_keyword_ = keyword;
     loading_ = true;
-    status_msg_ = "正在搜索「" + keyword + "」…";
+    status_msg_ = std::string(tr("正在搜索「", "Searching “")) + keyword + tr("」…", "…”");
     if (!append) search_items_.clear();
 
     std::thread([this, seq, keyword, page, append]() {
@@ -199,7 +218,7 @@ void AppUi::open_drama(const std::string& series_id, const std::string& fallback
     cur_detail_.cover = fallback_cover;
     cur_ep_idx_ = 0;
     loading_ = true;
-    status_msg_ = "正在加载剧集目录…";
+    status_msg_ = tr("正在加载剧集目录…", "Loading episodes…");
     player_.stop();
 
     uint64_t seq = ++task_seq_;
@@ -269,7 +288,7 @@ void AppUi::start_account_qr() {
     if (account_op_busy_ || qr_poll_busy_) return;
     account_op_busy_ = true;
     account_error_.clear();
-    account_qr_status_ = "正在获取红果登录二维码…";
+    account_qr_status_ = tr("正在获取红果登录二维码…", "Loading Hongguo sign-in QR…");
     std::thread([this]() {
         AsyncTaskResult r;
         r.kind = 11;
@@ -307,7 +326,7 @@ void AppUi::logout_account() {
 void AppUi::request_cloud_favorites() {
     if (account_op_busy_ || !account_.signed_in) return;
     account_op_busy_ = true;
-    cloud_favorites_status_ = "正在读取红果云端收藏…";
+    cloud_favorites_status_ = tr("正在读取红果云端收藏…", "Loading cloud favorites…");
     std::thread([this]() {
         AsyncTaskResult r;
         r.kind = 14;
@@ -320,7 +339,7 @@ void AppUi::request_cloud_favorites() {
 void AppUi::request_cloud_history() {
     if (account_op_busy_ || !account_.signed_in) return;
     account_op_busy_ = true;
-    cloud_history_status_ = "正在读取红果云端观看记录…";
+    cloud_history_status_ = tr("正在读取红果云端观看记录…", "Loading cloud history…");
     std::thread([this]() {
         AsyncTaskResult r;
         r.kind = 15;
@@ -374,7 +393,7 @@ void AppUi::drain_async_results() {
                 cur_has_more_ = r.browse.has_more;
                 status_msg_.clear();
             } else {
-                status_msg_ = r.browse.error.empty() ? "加载失败，请点击重试" : r.browse.error;
+                status_msg_ = r.browse.error.empty() ? tr("加载失败，请点击重试", "Failed to load. Tap to retry.") : r.browse.error;
             }
         } else if (r.kind == 2) {
             if (r.browse.success) {
@@ -382,9 +401,9 @@ void AppUi::drain_async_results() {
                 else search_items_ = std::move(r.browse.results);
                 search_page_ = r.browse.page;
                 search_has_more_ = r.browse.has_more;
-                status_msg_ = search_items_.empty() ? "没有找到相关短剧" : "";
+                status_msg_ = search_items_.empty() ? tr("没有找到相关短剧", "No matching dramas found") : "";
             } else {
-                status_msg_ = r.browse.error.empty() ? "搜索失败" : r.browse.error;
+                status_msg_ = r.browse.error.empty() ? tr("搜索失败", "Search failed") : r.browse.error;
             }
         } else if (r.kind == 3) {
             if (r.detail.success && !r.detail.episodes.empty()) {
@@ -408,7 +427,7 @@ void AppUi::drain_async_results() {
                 }
                 play_episode_index(start_ep, start_sec);
             } else {
-                status_msg_ = r.detail.error.empty() ? "获取分集失败" : r.detail.error;
+                status_msg_ = r.detail.error.empty() ? tr("获取分集失败", "Failed to load episodes") : r.detail.error;
             }
         }
     }
@@ -435,14 +454,15 @@ void AppUi::drain_async_results() {
                 account_qr_image_ = r.account_qr.image;
                 account_qr_expires_at_ = mono_sec() + std::max(30, r.account_qr.expires_in);
                 account_qr_next_poll_ = mono_sec() + 1.0;
-                account_qr_status_ = "请打开红果短剧 App，扫一扫登录（等待扫码）";
+                account_qr_status_ = tr("请打开红果短剧 App，扫一扫登录（等待扫码）",
+                                        "Open Hongguo Drama and scan to sign in (waiting)");
                 account_error_.clear();
                 HG_LOGI(kTag, "Account QR ready (%d s)", r.account_qr.expires_in);
             } else {
                 account_qr_login_id_.clear();
                 account_qr_next_start_ = mono_sec() + 2.0;
-                account_error_ = r.account_qr.error.empty() ? "获取二维码失败，请稍后重试" : r.account_qr.error;
-                account_qr_status_ = "二维码获取失败";
+                account_error_ = r.account_qr.error.empty() ? tr("获取二维码失败，请稍后重试", "Failed to get QR code. Try again later.") : r.account_qr.error;
+                account_qr_status_ = tr("二维码获取失败", "QR code failed");
                 HG_LOGW(kTag, "Account QR start failed: %s", account_error_.c_str());
             }
         } else if (r.kind == 12) {
@@ -466,17 +486,17 @@ void AppUi::drain_async_results() {
             } else if (r.account_qr.status == "expired") {
                 const bool stale_after_refresh = account_qr_login_id_.empty();
                 account_qr_login_id_.clear();
-                account_qr_status_ = "二维码已过期，请点击刷新";
+                account_qr_status_ = tr("二维码已过期，请点击刷新", "QR code expired. Tap refresh.");
                 account_error_.clear();
                 // If the user explicitly pressed refresh while a poll was in flight,
                 // immediately fetch the replacement QR instead of waiting for a tap.
                 account_qr_next_start_ = stale_after_refresh ? 0.0 : mono_sec() + 300.0;
             } else if (!r.account_qr.success) {
-                account_error_ = r.account_qr.error.empty() ? "扫码状态查询失败" : r.account_qr.error;
+                account_error_ = r.account_qr.error.empty() ? tr("扫码状态查询失败", "QR status check failed") : r.account_qr.error;
                 account_qr_next_poll_ = mono_sec() + 2.5;
                 HG_LOGW(kTag, "Account QR poll failed: %s", account_error_.c_str());
             } else {
-                account_qr_status_ = "二维码已显示，等待手机扫码确认…";
+                account_qr_status_ = tr("二维码已显示，等待手机扫码确认…", "QR shown. Waiting for phone confirmation…");
                 account_error_.clear();
                 account_qr_next_poll_ = mono_sec() + 1.5;
             }
@@ -497,7 +517,7 @@ void AppUi::drain_async_results() {
             cloud_history_loaded_ = false;
             cloud_favorites_status_.clear();
             cloud_history_status_.clear();
-            account_qr_status_ = "请用手机红果短剧 App 扫码登录";
+            account_qr_status_ = tr("请用手机红果短剧 App 扫码登录", "Scan with the Hongguo Drama app to sign in");
             account_qr_next_start_ = mono_sec();
             if (account_qr_tex_) {
                 glDeleteTextures(1, &account_qr_tex_);
@@ -510,7 +530,7 @@ void AppUi::drain_async_results() {
                 cloud_favorites_loaded_ = true;
                 cloud_favorites_status_.clear();
             } else {
-                cloud_favorites_status_ = r.browse.error.empty() ? "读取红果云端收藏失败" : r.browse.error;
+                cloud_favorites_status_ = r.browse.error.empty() ? tr("读取红果云端收藏失败", "Failed to load cloud favorites") : r.browse.error;
                 if (!r.browse.error.empty() && r.browse.error.find("登录") != std::string::npos) {
                     account_.signed_in = false;
                 }
@@ -526,14 +546,14 @@ void AppUi::drain_async_results() {
                     d.title = h.title;
                     d.cover = h.cover;
                     d.episode_count = h.total_episodes;
-                    d.episode_label = "看到第 " + std::to_string(std::max(1, h.episode_index)) + " 集";
+                    d.episode_label = "@watched:" + std::to_string(std::max(1, h.episode_index));
                     cloud_history_items_.push_back(std::move(d));
                     cloud_resume_[h.series_id] = h;
                 }
                 cloud_history_loaded_ = true;
                 cloud_history_status_.clear();
             } else {
-                cloud_history_status_ = r.cloud_history.error.empty() ? "读取红果云端历史失败" : r.cloud_history.error;
+                cloud_history_status_ = r.cloud_history.error.empty() ? tr("读取红果云端历史失败", "Failed to load cloud history") : r.cloud_history.error;
                 if (!r.cloud_history.error.empty() && r.cloud_history.error.find("登录") != std::string::npos) {
                     account_.signed_in = false;
                 }
@@ -586,7 +606,7 @@ void AppUi::update_account_qr_texture_gl() {
     int w = 0, h = 0;
     std::vector<uint8_t> rgba;
     if (!CoverCache::decode_image(raw, w, h, rgba) || w <= 0 || h <= 0) {
-        account_error_ = "红果登录二维码图片解码失败，请点击刷新";
+        account_error_ = tr("红果登录二维码图片解码失败，请点击刷新", "Failed to decode the sign-in QR code. Tap refresh.");
         return;
     }
     if (!account_qr_tex_) glGenTextures(1, &account_qr_tex_);
@@ -601,12 +621,17 @@ void AppUi::update_account_qr_texture_gl() {
 }
 
 void AppUi::render_top_bar(float pad_x, float w, bool maximized) {
+    const bool compact = english_ && !maximized;
+    if (compact) ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 10.0f));
+    const float title_gap = compact ? 12.0f : 20.0f;
+    const float nav_gap = compact ? 6.0f : 10.0f;
+
     ImGui::SetCursorPosX(pad_x);
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.96f, 0.30f, 0.28f, 1.0f));
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("红果短剧");
+    ImGui::TextUnformatted(english_ ? (maximized ? "Hongguo Drama" : "Hongguo") : "红果短剧");
     ImGui::PopStyleColor();
-    ImGui::SameLine(0, 20);
+    ImGui::SameLine(0, title_gap);
 
     auto nav_btn = [&](const char* label, Tab t, const char* cat) {
         bool active = (tab_ == t);
@@ -622,38 +647,41 @@ void AppUi::render_top_bar(float pad_x, float w, bool maximized) {
             if (cat && cat[0]) request_browse(cat, 1, false);
         }
         if (active) ImGui::PopStyleColor();
-        ImGui::SameLine(0, 10);
+        ImGui::SameLine(0, nav_gap);
     };
 
-    nav_btn("热播榜", Tab::Hot, "hot-drama");
-    nav_btn("新剧榜", Tab::New, "new-drama");
-    nav_btn("真人剧", Tab::Real, "real-drama");
-    nav_btn("漫剧",   Tab::Comic, "comic-drama");
-    nav_btn("AI剧",   Tab::Ai, "ai-drama");
-    nav_btn("搜剧",   Tab::Search, nullptr);
-    nav_btn("收藏",   Tab::Favorites, nullptr);
-    nav_btn("历史",   Tab::History, nullptr);
+    nav_btn(tr("热播榜", "Hot"), Tab::Hot, "hot-drama");
+    nav_btn(tr("新剧榜", "New"), Tab::New, "new-drama");
+    nav_btn(tr("真人剧", "Live"), Tab::Real, "real-drama");
+    nav_btn(tr("漫剧", "Comic"), Tab::Comic, "comic-drama");
+    nav_btn(tr("AI剧", "AI"), Tab::Ai, "ai-drama");
+    nav_btn(tr("搜剧", "Search"), Tab::Search, nullptr);
+    nav_btn(tr("收藏", "Saved"), Tab::Favorites, nullptr);
+    nav_btn(tr("历史", "History"), Tab::History, nullptr);
 
-    // Right-aligned account entry + Fullscreen / Card mode toggle
+    // Right-aligned account entry + language toggle + Fullscreen / Card mode toggle
     const float btn_w = maximized ? 112.0f : 96.0f;
+    const float lang_w = maximized ? 68.0f : 58.0f;
     const float acc_w = maximized ? (account_.signed_in ? 296.0f : 142.0f)
                                   : (account_.signed_in ? 108.0f : 92.0f);
     const float right_gap = maximized ? 12.0f : 8.0f;
-    ImGui::SameLine(std::max(ImGui::GetCursorPosX() + right_gap, w - pad_x - btn_w - right_gap - acc_w));
+    const float right_block = acc_w + right_gap + lang_w + right_gap + btn_w;
+    ImGui::SameLine(std::max(ImGui::GetCursorPosX() + right_gap, w - pad_x - right_block));
     if (tab_ == Tab::Account) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.86f, 0.22f, 0.21f, 1.0f));
-    std::string acc_label = maximized ? "登录红果" : "登录";
+    std::string acc_label = english_ ? "Sign in" : (maximized ? "登录红果" : "登录");
     if (account_.signed_in) {
         if (maximized) {
-            std::string nick = account_.nickname.empty() ? "我的账号" : account_.nickname;
-            if (nick.size() > 21) {
-                size_t cut = 21;
+            std::string nick = account_.nickname.empty() ? tr("我的账号", "My account") : account_.nickname;
+            const size_t max_bytes = english_ ? 18 : 21;
+            if (nick.size() > max_bytes) {
+                size_t cut = max_bytes;
                 while (cut > 0 && (static_cast<unsigned char>(nick[cut]) & 0xC0) == 0x80) --cut;
                 nick.resize(cut);
                 nick += "…";
             }
-            acc_label = "账号：" + nick;
+            acc_label = std::string(tr("账号：", "Account: ")) + nick;
         } else {
-            acc_label = "账号";
+            acc_label = tr("账号", "Account");
         }
     }
     if (ImGui::Button(acc_label.c_str(), ImVec2(acc_w, 48))) {
@@ -668,13 +696,25 @@ void AppUi::render_top_bar(float pad_x, float w, bool maximized) {
     }
     if (tab_ == Tab::Account) ImGui::PopStyleColor();
 
-    ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 12.0f, w - pad_x - btn_w));
-    if (ImGui::Button(maximized ? "切卡片" : "切全屏", ImVec2(btn_w, 48))) {
+    ImGui::SameLine(0, right_gap);
+    if (ImGui::Button(english_ ? "中" : "EN", ImVec2(lang_w, 48))) {
+        english_ = !english_;
+        auto st = store_.settings();
+        st.language = english_ ? "en" : "zh";
+        store_.update_settings(st);
+        if (!account_.signed_in && account_qr_login_id_.empty() && !account_op_busy_) {
+            account_qr_status_ = tr("请用手机红果短剧 App 扫码登录", "Scan with the Hongguo Drama app to sign in");
+        }
+    }
+
+    ImGui::SameLine(std::max(ImGui::GetCursorPosX() + right_gap, w - pad_x - btn_w));
+    if (ImGui::Button(maximized ? tr("切卡片", "Card") : tr("切全屏", "Full"), ImVec2(btn_w, 48))) {
         auto s = store_.settings();
         s.fullscreen = !maximized;
         store_.update_settings(s);
         tesla_.set_fullscreen(s.fullscreen);
     }
+    if (compact) ImGui::PopStyleVar();
 }
 
 void AppUi::render_grid(const std::vector<DramaItem>& items, bool show_load_more, bool is_search) {
@@ -688,7 +728,7 @@ void AppUi::render_grid(const std::vector<DramaItem>& items, bool show_load_more
         ImGui::TextColored(ImVec4(0.95f, 0.72f, 0.30f, 1.0f), "%s", status_msg_.c_str());
         if (!loading_ && !is_search) {
             ImGui::SameLine(0, 16);
-            if (ImGui::Button("重试", ImVec2(96, 44))) request_browse(cur_category_, 1, false);
+            if (ImGui::Button(tr("重试", "Retry"), ImVec2(96, 44))) request_browse(cur_category_, 1, false);
         }
         ImGui::Spacing();
     }
@@ -716,7 +756,8 @@ void AppUi::render_grid(const std::vector<DramaItem>& items, bool show_load_more
                                 p0, p1, ImVec2(0, 0), ImVec2(1, 1), IM_COL32_WHITE, 10.0f);
         } else {
             dl->AddRectFilled(p0, p1, IM_COL32(34, 38, 50, 255), 10.0f);
-            dl->AddText(ImVec2(p0.x + 14, p0.y + poster_h * 0.45f), IM_COL32(140, 150, 170, 255), "加载封面…");
+            dl->AddText(ImVec2(p0.x + 14, p0.y + poster_h * 0.45f), IM_COL32(140, 150, 170, 255),
+                        tr("加载封面…", "Loading cover…"));
         }
 
         // Invisible clickable hit area over entire card
@@ -730,12 +771,14 @@ void AppUi::render_grid(const std::vector<DramaItem>& items, bool show_load_more
         ImGui::TextUnformatted(d.title.c_str());
         ImGui::PopTextWrapPos();
 
-        if (!d.episode_label.empty() || d.episode_count > 0) {
-            char sub[64];
-            if (!d.episode_label.empty()) std::snprintf(sub, sizeof(sub), "%s", d.episode_label.c_str());
-            else std::snprintf(sub, sizeof(sub), "共 %d 集", d.episode_count);
+        std::string ep_text = episode_label_text(d.episode_label);
+        if (ep_text.empty() && d.episode_count > 0) {
+            ep_text = english_ ? (std::to_string(d.episode_count) + (d.episode_count == 1 ? " episode" : " episodes"))
+                               : ("共 " + std::to_string(d.episode_count) + " 集");
+        }
+        if (!ep_text.empty()) {
             ImGui::SetCursorScreenPos(ImVec2(p0.x + 2, p1.y + 42));
-            ImGui::TextDisabled("%s", sub);
+            ImGui::TextDisabled("%s", ep_text.c_str());
         }
 
         ImGui::EndChild();
@@ -744,7 +787,7 @@ void AppUi::render_grid(const std::vector<DramaItem>& items, bool show_load_more
 
     if (show_load_more && !loading_) {
         ImGui::Spacing();
-        if (ImGui::Button("加载下一页", ImVec2(240, 56))) {
+        if (ImGui::Button(tr("加载下一页", "Load more"), ImVec2(240, 56))) {
             if (is_search) request_search(search_keyword_, search_page_ + 1, true);
             else request_browse(cur_category_, cur_page_ + 1, true);
         }
@@ -766,19 +809,22 @@ void AppUi::render_search_page(float w, float h) {
 
     ImGui::SameLine(0, 24);
     ImGui::BeginGroup();
-    ImGui::TextUnformatted("手机扫码搜剧（同 Wi-Fi / 热点）");
+    ImGui::TextUnformatted(tr("手机扫码搜剧（同 Wi-Fi / 热点）", "Scan to search (same Wi-Fi / hotspot)"));
     ImGui::TextDisabled("%s", qr_url_cached_.c_str());
     if (!search_keyword_.empty()) {
-        ImGui::TextColored(ImVec4(0.98f, 0.40f, 0.35f, 1.0f), "当前搜索：%s", search_keyword_.c_str());
+        ImGui::TextColored(ImVec4(0.98f, 0.40f, 0.35f, 1.0f),
+                           english_ ? "Current search: %s" : "当前搜索：%s", search_keyword_.c_str());
     }
     ImGui::Spacing();
-    ImGui::TextDisabled("快捷热词（车屏一键点选）：");
+    ImGui::TextDisabled("%s", tr("快捷热词（车屏一键点选）：", "Quick searches:"));
     float start_x = ImGui::GetCursorPosX();
+    const int per_row = english_ ? 5 : 6;
+    const float kw_w = english_ ? 172.0f : 106.0f;
     for (size_t i = 0; i < sizeof(kHotKeywords) / sizeof(kHotKeywords[0]); ++i) {
-        if (i > 0 && i % 6 != 0) ImGui::SameLine(0, 10);
+        if (i > 0 && i % per_row != 0) ImGui::SameLine(0, 10);
         else if (i > 0) ImGui::SetCursorPosX(start_x);
-        if (ImGui::Button(kHotKeywords[i], ImVec2(106, 44))) {
-            request_search(kHotKeywords[i], 1, false);
+        if (ImGui::Button(english_ ? kHotKeywords[i].en : kHotKeywords[i].zh, ImVec2(kw_w, 44))) {
+            request_search(kHotKeywords[i].query, 1, false);
         }
     }
     ImGui::EndGroup();
@@ -798,7 +844,7 @@ void AppUi::render_account_page(float w, float h) {
         const double now = mono_sec();
         if (!account_qr_login_id_.empty() && now >= account_qr_expires_at_) {
             account_qr_login_id_.clear();
-            account_qr_status_ = "二维码已过期，请点击刷新";
+            account_qr_status_ = tr("二维码已过期，请点击刷新", "QR code expired. Tap refresh.");
             account_qr_next_start_ = now + 300.0;
         }
         if (account_qr_login_id_.empty() && !account_op_busy_ && now >= account_qr_next_start_) {
@@ -811,42 +857,53 @@ void AppUi::render_account_page(float w, float h) {
     }
 
     ImGui::BeginChild("account_box", ImVec2(0, 0), true);
-    ImGui::TextColored(ImVec4(0.96f, 0.30f, 0.28f, 1.0f), "红果账号");
+    ImGui::TextColored(ImVec4(0.96f, 0.30f, 0.28f, 1.0f), "%s", tr("红果账号", "Hongguo Account"));
     ImGui::Separator();
 
     if (account_.signed_in) {
         ImGui::Spacing();
-        ImGui::TextColored(ImVec4(0.35f, 0.85f, 0.55f, 1.0f), "已登录红果账号");
-        ImGui::Text("昵称：%s", account_.nickname.empty() ? "红果用户" : account_.nickname.c_str());
-        ImGui::TextDisabled("账号 ID：%s", account_.id.c_str());
+        ImGui::TextColored(ImVec4(0.35f, 0.85f, 0.55f, 1.0f), "%s", tr("已登录红果账号", "Signed in to Hongguo"));
+        ImGui::Text(english_ ? "Name: %s" : "昵称：%s",
+                    account_.nickname.empty() ? tr("红果用户", "Hongguo user") : account_.nickname.c_str());
+        ImGui::TextDisabled(english_ ? "Account ID: %s" : "账号 ID：%s", account_.id.c_str());
         if (!account_error_.empty()) {
             ImGui::TextColored(ImVec4(1.0f, 0.76f, 0.35f, 1.0f), "%s", account_error_.c_str());
         }
         ImGui::Spacing();
-        if (ImGui::Button("重新验证登录态", ImVec2(190, 56))) request_account_status(true);
+        const auto btn_w = [](const char* label, float min_w) {
+            return std::max(min_w, ImGui::CalcTextSize(label).x + 36.0f);
+        };
+        const char* verify_label = tr("重新验证登录态", "Verify sign-in");
+        const char* fav_label = tr("查看红果云端收藏", "Cloud favorites");
+        const char* hist_label = tr("查看红果云端历史", "Cloud history");
+        const char* out_label = tr("退出登录", "Sign out");
+        if (ImGui::Button(verify_label, ImVec2(btn_w(verify_label, 190), 56))) request_account_status(true);
         ImGui::SameLine(0, 14);
-        if (ImGui::Button("查看红果云端收藏", ImVec2(210, 56))) {
+        if (ImGui::Button(fav_label, ImVec2(btn_w(fav_label, 210), 56))) {
             favorites_cloud_view_ = true;
             tab_ = Tab::Favorites;
             if (!cloud_favorites_loaded_) request_cloud_favorites();
         }
         ImGui::SameLine(0, 14);
-        if (ImGui::Button("查看红果云端历史", ImVec2(210, 56))) {
+        if (ImGui::Button(hist_label, ImVec2(btn_w(hist_label, 210), 56))) {
             history_cloud_view_ = true;
             tab_ = Tab::History;
             if (!cloud_history_loaded_) request_cloud_history();
         }
         ImGui::SameLine(0, 14);
-        if (ImGui::Button("退出登录", ImVec2(140, 56))) logout_account();
+        if (ImGui::Button(out_label, ImVec2(btn_w(out_label, 140), 56))) logout_account();
 
         ImGui::Spacing();
         ImGui::Separator();
-        ImGui::TextDisabled("登录态仅保存在车机本地 /home/thirdparty/hongguo/state/account_session.json（权限 0600）。");
-        ImGui::TextDisabled("在顶部「收藏」「历史」页可切换查看本机数据或红果云端数据。");
+        ImGui::TextDisabled("%s", tr("登录态仅保存在车机本地 /home/thirdparty/hongguo/state/account_session.json（权限 0600）。",
+                                     "Sign-in state is stored only on the car at /home/thirdparty/hongguo/state/account_session.json (mode 0600)."));
+        ImGui::TextDisabled("%s", tr("在顶部「收藏」「历史」页可切换查看本机数据或红果云端数据。",
+                                     "Use Saved / History to switch between local and Hongguo cloud data."));
     } else {
         ImGui::Spacing();
-        ImGui::TextUnformatted("手机扫码登录红果账号");
-        ImGui::TextDisabled("登录后可查看红果云端收藏、云端观看历史，并自动续播上次进度。");
+        ImGui::TextUnformatted(tr("手机扫码登录红果账号", "Scan to sign in to Hongguo"));
+        ImGui::TextDisabled("%s", tr("登录后可查看红果云端收藏、云端观看历史，并自动续播上次进度。",
+                                      "Sign in to view cloud favorites and history, and resume your last episode."));
         ImGui::Spacing();
 
         ImGui::BeginGroup();
@@ -857,34 +914,42 @@ void AppUi::render_account_page(float w, float h) {
             ImVec2 p = ImGui::GetItemRectMin();
             ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + 320, p.y + 320), IM_COL32(24, 28, 38, 255), 12.0f);
             ImGui::GetWindowDrawList()->AddText(ImVec2(p.x + 70, p.y + 146), IM_COL32(160, 170, 190, 255),
-                                                account_op_busy_ ? "正在获取二维码…" : "等待二维码");
+                                                account_op_busy_ ? tr("正在获取二维码…", "Loading QR code…")
+                                                                 : tr("等待二维码", "Waiting for QR code"));
         }
         ImGui::EndGroup();
 
         ImGui::SameLine(0, 40);
         ImGui::BeginGroup();
         ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.40f, 1.0f), "%s",
-                           account_op_busy_ ? "正在连接红果登录服务…" : account_qr_status_.c_str());
+                           account_op_busy_ ? tr("正在连接红果登录服务…", "Connecting to Hongguo sign-in…") : account_qr_status_.c_str());
         if (!account_error_.empty()) {
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 720.0f);
             ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "%s", account_error_.c_str());
             ImGui::PopTextWrapPos();
         }
         ImGui::Spacing();
-        ImGui::TextUnformatted("1. 打开手机上的「红果短剧」App");
-        ImGui::TextUnformatted("2. 点右上角「扫一扫」，扫描左侧二维码");
-        ImGui::TextUnformatted("3. 在手机上确认登录，车机将自动刷新为已登录状态");
+        ImGui::TextUnformatted(tr("1. 打开手机上的「红果短剧」App", "1. Open the Hongguo Drama app on your phone"));
+        ImGui::TextUnformatted(tr("2. 点右上角「扫一扫」，扫描左侧二维码", "2. Tap Scan in the top-right and scan the QR code"));
+        ImGui::TextUnformatted(tr("3. 在手机上确认登录，车机将自动刷新为已登录状态",
+                                  "3. Confirm sign-in on your phone; the car will update automatically"));
         ImGui::Spacing();
-        ImGui::TextDisabled("二维码约 1 分钟有效；若提示过期，点下方按钮重新生成。");
+        ImGui::TextDisabled("%s", tr("二维码约 1 分钟有效；若提示过期，点下方按钮重新生成。",
+                                      "QR codes expire in about 1 minute. Tap refresh if expired."));
         ImGui::Spacing();
-        if (ImGui::Button("刷新二维码", ImVec2(170, 56))) {
+        const auto btn_w = [](const char* label, float min_w) {
+            return std::max(min_w, ImGui::CalcTextSize(label).x + 36.0f);
+        };
+        const char* refresh_label = tr("刷新二维码", "Refresh QR");
+        if (ImGui::Button(refresh_label, ImVec2(btn_w(refresh_label, 170), 56))) {
             account_qr_login_id_.clear();
             account_qr_next_start_ = 0.0;
             account_error_.clear();
             if (!account_op_busy_) start_account_qr();
         }
         ImGui::SameLine(0, 14);
-        if (ImGui::Button("验证已保存登录态", ImVec2(210, 56))) request_account_status(true);
+        const char* verify_saved = tr("验证已保存登录态", "Verify saved sign-in");
+        if (ImGui::Button(verify_saved, ImVec2(btn_w(verify_saved, 210), 56))) request_account_status(true);
         ImGui::EndGroup();
     }
     ImGui::EndChild();
@@ -926,20 +991,20 @@ void AppUi::render_player_page(float top_y, float w, float h, bool maximized, Vi
     if (ps.state == PlayState::Loading || loading_) {
         char msg[128];
         if (ps.download_progress > 0.01f) {
-            std::snprintf(msg, sizeof(msg), "正在缓冲 %.0f%%…", ps.download_progress * 100.0f);
+            std::snprintf(msg, sizeof(msg), tr("正在缓冲 %.0f%%…", "Buffering %.0f%%…"), ps.download_progress * 100.0f);
         } else {
-            std::snprintf(msg, sizeof(msg), "%s", status_msg_.empty() ? "正在解析片源…" : status_msg_.c_str());
+            std::snprintf(msg, sizeof(msg), "%s", status_msg_.empty() ? tr("正在解析片源…", "Resolving video source…") : status_msg_.c_str());
         }
         ImVec2 tsz = ImGui::CalcTextSize(msg);
         ImGui::SetCursorPos(ImVec2((video_w - tsz.x) * 0.5f, video_h * 0.45f));
         ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.40f, 1.0f), "%s", msg);
     } else if (ps.state == PlayState::Error) {
         ImGui::SetCursorPos(ImVec2(32.0f, video_h * 0.42f));
-        ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "播放失败：%s", ps.error.c_str());
+        ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), tr("播放失败：%s", "Playback failed: %s"), ps.error.c_str());
         ImGui::SetCursorPos(ImVec2(32.0f, video_h * 0.50f));
-        if (ImGui::Button("重试当前集", ImVec2(170, 52))) play_episode_index(cur_ep_idx_, 0.0);
+        if (ImGui::Button(tr("重试当前集", "Retry"), ImVec2(170, 52))) play_episode_index(cur_ep_idx_, 0.0);
         ImGui::SameLine(0, 14);
-        if (ImGui::Button("切下一集", ImVec2(150, 52))) step_episode(+1);
+        if (ImGui::Button(tr("切下一集", "Next ep."), ImVec2(150, 52))) step_episode(+1);
     }
 
     // Bottom translucent playback control bar
@@ -971,15 +1036,16 @@ void AppUi::render_player_page(float top_y, float w, float h, bool maximized, Vi
     bool is_paused = (ps.state == PlayState::Paused);
     const float gap = 8.0f;
     const float bw = std::clamp((ImGui::GetContentRegionAvail().x - gap * 6.0f) / 7.0f, 68.0f, 110.0f);
-    if (ImGui::Button(is_paused ? "播放" : "暂停", ImVec2(bw, 46))) player_.toggle_pause();
+    if (english_) ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, ImGui::GetStyle().FramePadding.y));
+    if (ImGui::Button(is_paused ? tr("播放", "Play") : tr("暂停", "Pause"), ImVec2(bw, 46))) player_.toggle_pause();
     ImGui::SameLine(0, gap);
-    if (ImGui::Button("上集", ImVec2(bw, 46))) step_episode(-1);
+    if (ImGui::Button(tr("上集", "Prev"), ImVec2(bw, 46))) step_episode(-1);
     ImGui::SameLine(0, gap);
-    if (ImGui::Button("下集", ImVec2(bw, 46))) step_episode(+1);
+    if (ImGui::Button(tr("下集", "Next"), ImVec2(bw, 46))) step_episode(+1);
     ImGui::SameLine(0, gap);
 
     // Speed cycle: 1.0 -> 1.25 -> 1.5 -> 2.0
-    if (ImGui::Button("倍速", ImVec2(bw, 46))) {
+    if (ImGui::Button(tr("倍速", "Speed"), ImVec2(bw, 46))) {
         float next_spd = (ps.speed < 1.15f) ? 1.25f : (ps.speed < 1.4f) ? 1.5f : (ps.speed < 1.8f) ? 2.0f : 1.0f;
         player_.set_speed(next_spd);
         auto st = store_.settings();
@@ -987,15 +1053,15 @@ void AppUi::render_player_page(float top_y, float w, float h, bool maximized, Vi
         store_.update_settings(st);
     }
     ImGui::SameLine(0, gap);
-    if (ImGui::Button(ps.muted ? "静音" : "声音", ImVec2(bw, 46))) {
+    if (ImGui::Button(ps.muted ? tr("静音", "Muted") : tr("声音", "Audio"), ImVec2(bw, 46))) {
         player_.set_muted(!ps.muted);
     }
     ImGui::SameLine(0, gap);
-    if (ImGui::Button(pure_video_mode_ ? "选集" : "纯享", ImVec2(bw, 46))) {
+    if (ImGui::Button(pure_video_mode_ ? tr("选集", "List") : tr("纯享", "Video"), ImVec2(bw, 46))) {
         pure_video_mode_ = !pure_video_mode_;
     }
     ImGui::SameLine(0, gap);
-    if (ImGui::Button("全屏", ImVec2(bw, 46))) {
+    if (ImGui::Button(tr("全屏", "Full"), ImVec2(bw, 46))) {
         player_fullscreen_ = true;
         controls_visible_ = true;
         last_touch_time_ = mono_sec();
@@ -1006,6 +1072,7 @@ void AppUi::render_player_page(float top_y, float w, float h, bool maximized, Vi
             tesla_.set_fullscreen(true);
         }
     }
+    if (english_) ImGui::PopStyleVar();
 
     ImGui::EndChild();
     ImGui::PopStyleColor();
@@ -1017,7 +1084,7 @@ void AppUi::render_player_page(float top_y, float w, float h, bool maximized, Vi
         ImGui::SetCursorPos(ImVec2(pad_x + video_w + 18.0f, top_y));
         ImGui::BeginChild("ep_panel", ImVec2(side_w, video_h), true);
 
-        if (ImGui::Button("< 返回列表", ImVec2(140, 48))) {
+        if (ImGui::Button(tr("< 返回列表", "< Back"), ImVec2(140, 48))) {
             save_current_progress();
             player_.stop();
             tesla_.set_media_playing(false);
@@ -1026,7 +1093,7 @@ void AppUi::render_player_page(float top_y, float w, float h, bool maximized, Vi
         ImGui::SameLine(0, 12);
         bool fav = store_.is_favorite(cur_detail_.series_id);
         if (fav) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.86f, 0.22f, 0.21f, 1.0f));
-        if (ImGui::Button(fav ? "已收藏" : "+ 收藏", ImVec2(118, 48))) {
+        if (ImGui::Button(fav ? tr("已收藏", "Saved") : tr("+ 收藏", "+ Save"), ImVec2(118, 48))) {
             FavoriteEntry fe;
             fe.series_id = cur_detail_.series_id;
             fe.title = cur_detail_.title;
@@ -1041,9 +1108,15 @@ void AppUi::render_player_page(float top_y, float w, float h, bool maximized, Vi
         ImGui::TextUnformatted(cur_detail_.title.c_str());
         ImGui::PopTextWrapPos();
 
-        ImGui::TextDisabled("第 %d / %zu 集 · %s %s",
-                            cur_ep_idx_ + 1, cur_detail_.episodes.size(),
-                            ps.codec.c_str(), ps.quality.c_str());
+        if (english_) {
+            ImGui::TextDisabled("Ep. %d / %zu · %s %s",
+                                cur_ep_idx_ + 1, cur_detail_.episodes.size(),
+                                ps.codec.c_str(), ps.quality.c_str());
+        } else {
+            ImGui::TextDisabled("第 %d / %zu 集 · %s %s",
+                                cur_ep_idx_ + 1, cur_detail_.episodes.size(),
+                                ps.codec.c_str(), ps.quality.c_str());
+        }
         ImGui::Separator();
 
         // Scrollable episode grid
@@ -1104,23 +1177,23 @@ void AppUi::render_fullscreen_player(int win_w, int win_h, bool has_video_frame,
     if (ps.state == PlayState::Loading || loading_) {
         char msg[128];
         if (ps.download_progress > 0.01f) {
-            std::snprintf(msg, sizeof(msg), "正在缓冲 %.0f%%…", ps.download_progress * 100.0f);
+            std::snprintf(msg, sizeof(msg), tr("正在缓冲 %.0f%%…", "Buffering %.0f%%…"), ps.download_progress * 100.0f);
         } else {
-            std::snprintf(msg, sizeof(msg), "%s", status_msg_.empty() ? "正在解析片源…" : status_msg_.c_str());
+            std::snprintf(msg, sizeof(msg), "%s", status_msg_.empty() ? tr("正在解析片源…", "Resolving video source…") : status_msg_.c_str());
         }
         ImVec2 tsz = ImGui::CalcTextSize(msg);
         ImGui::SetCursorPos(ImVec2((win_w - tsz.x) * 0.5f, win_h * 0.46f));
         ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.40f, 1.0f), "%s", msg);
     } else if (ps.state == PlayState::Error) {
         char line[256];
-        std::snprintf(line, sizeof(line), "播放失败：%s", ps.error.c_str());
+        std::snprintf(line, sizeof(line), tr("播放失败：%s", "Playback failed: %s"), ps.error.c_str());
         ImVec2 tsz = ImGui::CalcTextSize(line);
         ImGui::SetCursorPos(ImVec2((win_w - tsz.x) * 0.5f, win_h * 0.42f));
         ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "%s", line);
         ImGui::SetCursorPos(ImVec2(win_w * 0.5f - 180.0f, win_h * 0.50f));
-        if (ImGui::Button("重试当前集", ImVec2(170, 54))) play_episode_index(cur_ep_idx_, 0.0);
+        if (ImGui::Button(tr("重试当前集", "Retry"), ImVec2(170, 54))) play_episode_index(cur_ep_idx_, 0.0);
         ImGui::SameLine(0, 14);
-        if (ImGui::Button("切下一集", ImVec2(170, 54))) step_episode(+1);
+        if (ImGui::Button(tr("切下一集", "Next ep."), ImVec2(170, 54))) step_episode(+1);
     }
 
     if (!controls_visible_) return;
@@ -1134,11 +1207,11 @@ void AppUi::render_fullscreen_player(int win_w, int win_h, bool has_video_frame,
     ImGui::TextColored(ImVec4(0.95f, 0.96f, 0.98f, 0.92f), "%s", cur_detail_.title.c_str());
     if (!cur_detail_.episodes.empty()) {
         ImGui::SameLine(0, 16);
-        ImGui::TextColored(ImVec4(0.72f, 0.76f, 0.84f, 0.92f), "第 %d / %zu 集",
+        ImGui::TextColored(ImVec4(0.72f, 0.76f, 0.84f, 0.92f), english_ ? "Ep. %d / %zu" : "第 %d / %zu 集",
                            cur_ep_idx_ + 1, cur_detail_.episodes.size());
     }
     ImGui::SetCursorPos(ImVec2(win_w - 194.0f, safe_top - 6.0f));
-    if (ImGui::Button("退出全屏", ImVec2(148, 54))) {
+    if (ImGui::Button(tr("退出全屏", "Exit full"), ImVec2(148, 54))) {
         player_fullscreen_ = false;
         controls_visible_ = true;
         last_touch_time_ = mono_sec();
@@ -1176,13 +1249,13 @@ void AppUi::render_fullscreen_player(int win_w, int win_h, bool has_video_frame,
     const float gap = 10.0f;
     const float bw = std::clamp((bar_w - 48.0f - gap * 6.0f) / 7.0f, 120.0f, 196.0f);
     bool is_paused = (ps.state == PlayState::Paused);
-    if (ImGui::Button(is_paused ? "播放" : "暂停", ImVec2(bw, 48))) player_.toggle_pause();
+    if (ImGui::Button(is_paused ? tr("播放", "Play") : tr("暂停", "Pause"), ImVec2(bw, 48))) player_.toggle_pause();
     ImGui::SameLine(0, gap);
-    if (ImGui::Button("上一集", ImVec2(bw, 48))) step_episode(-1);
+    if (ImGui::Button(tr("上一集", "Prev"), ImVec2(bw, 48))) step_episode(-1);
     ImGui::SameLine(0, gap);
-    if (ImGui::Button("下一集", ImVec2(bw, 48))) step_episode(+1);
+    if (ImGui::Button(tr("下一集", "Next"), ImVec2(bw, 48))) step_episode(+1);
     ImGui::SameLine(0, gap);
-    if (ImGui::Button("切换倍速", ImVec2(bw, 48))) {
+    if (ImGui::Button(tr("切换倍速", "Speed"), ImVec2(bw, 48))) {
         float next_spd = (ps.speed < 1.15f) ? 1.25f : (ps.speed < 1.4f) ? 1.5f : (ps.speed < 1.8f) ? 2.0f : 1.0f;
         player_.set_speed(next_spd);
         auto st = store_.settings();
@@ -1190,16 +1263,16 @@ void AppUi::render_fullscreen_player(int win_w, int win_h, bool has_video_frame,
         store_.update_settings(st);
     }
     ImGui::SameLine(0, gap);
-    if (ImGui::Button(ps.muted ? "取消静音" : "静音", ImVec2(bw, 48))) player_.set_muted(!ps.muted);
+    if (ImGui::Button(ps.muted ? tr("取消静音", "Unmute") : tr("静音", "Mute"), ImVec2(bw, 48))) player_.set_muted(!ps.muted);
     ImGui::SameLine(0, gap);
-    if (ImGui::Button("选集", ImVec2(bw, 48))) {
+    if (ImGui::Button(tr("选集", "Episodes"), ImVec2(bw, 48))) {
         player_fullscreen_ = false;
         pure_video_mode_ = false;
         controls_visible_ = true;
         last_touch_time_ = mono_sec();
     }
     ImGui::SameLine(0, gap);
-    if (ImGui::Button("退出全屏", ImVec2(bw, 48))) {
+    if (ImGui::Button(tr("退出全屏", "Exit full"), ImVec2(bw, 48))) {
         player_fullscreen_ = false;
         controls_visible_ = true;
         last_touch_time_ = mono_sec();
@@ -1306,7 +1379,7 @@ VideoViewport AppUi::render_frame(int win_w, int win_h, bool maximized, bool has
                     const bool cloud_view = favorites_cloud_view_;
                     if (cloud_view)
                         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.86f, 0.22f, 0.21f, 1.0f));
-                    if (ImGui::Button("本机收藏", ImVec2(128, 46))) {
+                    if (ImGui::Button(tr("本机收藏", "Local"), ImVec2(128, 46))) {
                         favorites_cloud_view_ = false;
                     }
                     if (cloud_view)
@@ -1314,25 +1387,25 @@ VideoViewport AppUi::render_frame(int win_w, int win_h, bool maximized, bool has
                     ImGui::SameLine(0, 10);
                     if (!cloud_view)
                         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.86f, 0.22f, 0.21f, 1.0f));
-                    if (ImGui::Button("红果云端收藏", ImVec2(164, 46))) {
+                    if (ImGui::Button(tr("红果云端收藏", "Cloud"), ImVec2(164, 46))) {
                         favorites_cloud_view_ = true;
                         if (!cloud_favorites_loaded_ && !account_op_busy_) request_cloud_favorites();
                     }
                     if (!cloud_view)
                         ImGui::PopStyleColor();
                     ImGui::SameLine(0, 14);
-                    if (account_op_busy_) ImGui::TextDisabled("正在加载红果云端收藏…");
+                    if (account_op_busy_) ImGui::TextDisabled("%s", tr("正在加载红果云端收藏…", "Loading cloud favorites…"));
                     else if (!cloud_favorites_status_.empty()) {
                         ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.30f, 1.0f), "%s", cloud_favorites_status_.c_str());
                         ImGui::SameLine(0, 12);
-                        if (ImGui::Button("重试", ImVec2(82, 44))) request_cloud_favorites();
+                        if (ImGui::Button(tr("重试", "Retry"), ImVec2(english_ ? 96 : 82, 44))) request_cloud_favorites();
                     }
                 }
                 if (favorites_cloud_view_) {
                     if (!cloud_favorites_loaded_ && !account_op_busy_ && cloud_favorites_status_.empty()) {
                         request_cloud_favorites();
                     }
-                    if (cloud_favorites_.empty()) ImGui::TextDisabled("红果云端收藏为空。");
+                    if (cloud_favorites_.empty()) ImGui::TextDisabled("%s", tr("红果云端收藏为空。", "No cloud favorites yet."));
                     else render_grid(cloud_favorites_, false, false);
                 } else {
                     auto favs = store_.favorites();
@@ -1345,7 +1418,8 @@ VideoViewport AppUi::render_frame(int win_w, int win_h, bool maximized, bool has
                         d.episode_count = f.total_episodes;
                         items.push_back(std::move(d));
                     }
-                    if (items.empty()) ImGui::TextDisabled("还没有本机收藏，在播放页点「+ 收藏」即可加入。");
+                    if (items.empty()) ImGui::TextDisabled("%s", tr("还没有本机收藏，在播放页点「+ 收藏」即可加入。",
+                                                                    "No local favorites yet. Tap “+ Save” on the player page."));
                     else render_grid(items, false, false);
                 }
             } else if (tab_ == Tab::History) {
@@ -1353,7 +1427,7 @@ VideoViewport AppUi::render_frame(int win_w, int win_h, bool maximized, bool has
                     const bool cloud_view = history_cloud_view_;
                     if (cloud_view)
                         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.86f, 0.22f, 0.21f, 1.0f));
-                    if (ImGui::Button("本机历史", ImVec2(128, 46))) {
+                    if (ImGui::Button(tr("本机历史", "Local"), ImVec2(128, 46))) {
                         history_cloud_view_ = false;
                     }
                     if (cloud_view)
@@ -1361,25 +1435,25 @@ VideoViewport AppUi::render_frame(int win_w, int win_h, bool maximized, bool has
                     ImGui::SameLine(0, 10);
                     if (!cloud_view)
                         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.86f, 0.22f, 0.21f, 1.0f));
-                    if (ImGui::Button("红果云端历史", ImVec2(164, 46))) {
+                    if (ImGui::Button(tr("红果云端历史", "Cloud"), ImVec2(164, 46))) {
                         history_cloud_view_ = true;
                         if (!cloud_history_loaded_ && !account_op_busy_) request_cloud_history();
                     }
                     if (!cloud_view)
                         ImGui::PopStyleColor();
                     ImGui::SameLine(0, 14);
-                    if (account_op_busy_) ImGui::TextDisabled("正在加载红果云端历史…");
+                    if (account_op_busy_) ImGui::TextDisabled("%s", tr("正在加载红果云端历史…", "Loading cloud history…"));
                     else if (!cloud_history_status_.empty()) {
                         ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.30f, 1.0f), "%s", cloud_history_status_.c_str());
                         ImGui::SameLine(0, 12);
-                        if (ImGui::Button("重试", ImVec2(82, 44))) request_cloud_history();
+                        if (ImGui::Button(tr("重试", "Retry"), ImVec2(english_ ? 96 : 82, 44))) request_cloud_history();
                     }
                 }
                 if (history_cloud_view_) {
                     if (!cloud_history_loaded_ && !account_op_busy_ && cloud_history_status_.empty()) {
                         request_cloud_history();
                     }
-                    if (cloud_history_items_.empty()) ImGui::TextDisabled("红果云端观看记录为空。");
+                    if (cloud_history_items_.empty()) ImGui::TextDisabled("%s", tr("红果云端观看记录为空。", "No cloud watch history yet."));
                     else render_grid(cloud_history_items_, false, false);
                 } else {
                     auto hist = store_.history();
@@ -1389,10 +1463,10 @@ VideoViewport AppUi::render_frame(int win_w, int win_h, bool maximized, bool has
                         d.series_id = h.series_id;
                         d.title = h.title;
                         d.cover = h.cover;
-                        d.episode_label = "看到第 " + std::to_string(h.episode_index) + " 集";
+                        d.episode_label = "@watched:" + std::to_string(std::max(1, h.episode_index));
                         items.push_back(std::move(d));
                     }
-                    if (items.empty()) ImGui::TextDisabled("还没有本机观看记录。");
+                    if (items.empty()) ImGui::TextDisabled("%s", tr("还没有本机观看记录。", "No local watch history yet."));
                     else render_grid(items, false, false);
                 }
             } else if (tab_ == Tab::Account) {

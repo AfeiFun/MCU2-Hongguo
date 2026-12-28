@@ -55,6 +55,8 @@ bool UserStore::load() {
             settings_.playback_speed = s.value("playback_speed", 1.0f);
             settings_.quality = s.value("quality", "auto");
             settings_.prefer_codec = s.value("prefer_codec", "h264");
+            const std::string lang = s.value("language", "zh");
+            settings_.language = (lang == "en" || lang == "english") ? "en" : "zh";
         }
         return true;
     } catch (const std::exception& e) {
@@ -98,6 +100,7 @@ bool UserStore::save_locked() {
         {"playback_speed", settings_.playback_speed},
         {"quality", settings_.quality},
         {"prefer_codec", settings_.prefer_codec},
+        {"language", settings_.language},
     };
     std::string tmp = file_path_ + ".tmp";
     {

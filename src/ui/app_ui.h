@@ -81,6 +81,8 @@ private:
     void render_account_page(float w, float h);
     void render_player_page(float top_y, float w, float h, bool maximized, VideoViewport& out_vp);
     void render_fullscreen_player(int win_w, int win_h, bool has_video_frame, VideoViewport& out_vp);
+    const char* tr(const char* zh, const char* english) const { return english_ ? english : zh; }
+    std::string episode_label_text(const std::string& raw) const;
 
     ProtocolHost& proto_;
     PlayerEngine& player_;
@@ -97,6 +99,7 @@ private:
     bool cur_has_more_ = false;
     bool loading_ = false;
     std::string status_msg_;
+    bool english_ = false;
     std::vector<DramaItem> list_items_;
 
     // Search state
@@ -113,7 +116,7 @@ private:
     bool account_op_busy_ = false;
     bool qr_poll_busy_ = false;
     std::string account_error_;
-    std::string account_qr_status_ = "请用手机红果短剧 App 扫码登录";
+    std::string account_qr_status_;
     std::string account_qr_login_id_;
     std::string account_qr_image_;
     std::string account_qr_image_cached_;
