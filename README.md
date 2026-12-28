@@ -5,6 +5,14 @@
 > [!WARNING]
 > 这是个人实验项目，与 Tesla、红果短剧及其母公司无关，未经任何官方认证。项目需要车机 root 权限，可能影响中控、音频和保修；请只在停车时安装和调试，风险自负。
 
+## 实机画面
+
+| 沉浸式全屏 | 播放页与分集 |
+|---|---|
+| ![沉浸式全屏](assets/screenshots/fullscreen.jpg) | ![播放页与分集](assets/screenshots/player.jpg) |
+
+![播放控制与分集列表](assets/screenshots/episodes.jpg)
+
 ## 已验证环境
 
 | 项目 | 版本 |
