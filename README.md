@@ -1,5 +1,7 @@
 # MCU2-Hongguo
 
+[简体中文](README.md) | [English](README.en.md)
+
 在 Tesla Intel MCU2 车机上**原生运行**的红果短剧客户端：零 Chromium、零 Node.js，直接使用 EGL 合成、FFmpeg VAAPI 硬件解码、ALSA 媒体通道和嵌入式 QuickJS 协议层。
 
 > [!WARNING]
@@ -125,6 +127,6 @@ tests/                  协议、MP4 解密与视频/音频解码验证程序
 - [AfeiFun/TslaRoot](https://github.com/AfeiFun/TslaRoot)：Tesla Intel MCU2 的 U 盘 Root、RootSSH、Tailscale 远程入口与 OTA 拦截工具集。
 - [AfeiFun/MCU2-CarPlay](https://github.com/AfeiFun/MCU2-CarPlay)：Tesla Intel MCU2 原生 CarPlay 与有线屏幕镜像。
 
-## English summary
+## English
 
-Native Hongguo Drama client for Tesla Intel MCU2 head units. It runs without Chromium or Node.js, using EGL 1.5 compositing, FFmpeg VAAPI hardware decoding (H.264/HEVC), ALSA audio, and an embedded QuickJS runtime for the protocol bundle. The built-in UI supports Simplified Chinese and English, switchable from the top bar and saved across restarts. A prebuilt package is available under `deploy/MCU2-Hongguo/`. Root access is required; this is an unofficial experimental project released under GPL-3.0. For USB root, RootSSH, Tailscale, and OTA tooling, see [AfeiFun/TslaRoot](https://github.com/AfeiFun/TslaRoot); for native CarPlay and wired mirroring, see [AfeiFun/MCU2-CarPlay](https://github.com/AfeiFun/MCU2-CarPlay).
+See [README.en.md](README.en.md) for the full English documentation.
